@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Panel Input Soal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.2/mammoth.browser.min.js"></script>
+    <style>
+        :root { --primary: #4e73df; --success: #1cc88a; --bg: #f4f7f6; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); padding: 20px; margin: 0; }
+        .container { max-width: 900px; margin: auto; background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        
+        /* Menu Pilihan Input */
+        .input-options { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 30px; }
+        .opt-card { border: 2px solid #eee; padding: 20px; border-radius: 12px; text-align: center; cursor: pointer; transition: 0.3s; }
+        .opt-card:hover { border-color: var(--primary); background: #f8faff; }
+        .opt-card i { font-size: 2rem; display: block; margin-bottom: 10px; }
+        
+        .upload-section { background: #eef2ff; border: 2px dashed var(--primary); padding: 30px; text-align: center; border-radius: 10px; display: none; margin-bottom: 20px; }
+        .input-group { margin-bottom: 15px; padding: 20px; border: 1px solid #eee; border-radius: 10px; position: relative; background: #fff; border-left: 5px solid var(--primary); }
+        
+        textarea { width: 100%; height: 80px; padding: 12px; border: 1px solid #ddd; border-radius: 8px; resize: vertical; box-sizing: border-box; font-family: inherit; margin-bottom: 10px; }
+        .img-preview { max-width: 250px; display: block; margin: 10px 0; border-radius: 5px; border: 1px solid #ddd; display: none; }
+        
+        .btn { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-add { background: var(--primary); color: white; }
+        .btn-download { background: var(--success); color: white; width: 100%; font-size: 1.1rem; margin-top: 30px; padding: 15px; }
+        .remove-soal { position: absolute; top: 10px; right: 10px; color: #e74a3b; cursor: pointer; font-size: 0.8rem; font-weight: 600; }
+        
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🛠️ Panel Input Soal</h2>
+    <p>Pilih metode untuk menambahkan soal ke dalam sistem:</p>
+
+    <div class="input-options">
+        <div class="opt-card" onclick="showUploadSection()">
+            <strong>📄 Import dari Word</strong>
+            <small style="display:block; color:#666">Otomatis ambil teks & gambar</small>
+        </div>
+        <div class="opt-card" onclick="tambahSoalManual()">
+            <strong>➕ Input Manual</strong>
+            <small style="display:block; color:#666">Ketik soal & upload gambar</small>
+        </div>
+    </div>
+
+    <div id="upload-area" class="upload-section" onclick="document.getElementById('word-file').click()">
+        <strong>📁 Klik untuk Pilih File .docx</strong>
+        <p id="file-name" style="font-size: 0.8rem; color: #555;">Sistem akan memproses semua paragraf</p>
+        <input type="file" id="word-file" accept=".docx" style="display: none;" onchange="importDariWord(this)">
+    </div>
+
+    <div id="list-soal">
+        </div>
+
+    <div id="action-buttons" class="hidden" style="margin-top: 20px; display: flex; gap: 10px;">
+        <button class="btn btn-add" onclick="tambahSoalManual()">+ Tambah Soal Lagi</button>
+        <button class="btn" style="background: #858796; color: white;" onclick="clearAll()">Kosongkan Semua</button>
+    </div>
+
+    <button class="btn btn-download" onclick="generateFile()">📥 Download file soal.js</button>
+</div>
+
+<script>
+    function showUploadSection() {
+        document.getElementById('upload-area').style.display = 'block';
+    }
+
+    async function importDariWord(input) {
+        const file = input.files[0];
+        if (!file) return;
+        document.getElementById('file-name').innerText = "Memproses: " + file.name;
+
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            const options = {
+                convertImage: mammoth.images.imgElement(function(image) {
+                    return image.read("base64").then(imgBuffer => {
+                        return { src: `data:${image.contentType};base64,${imgBuffer}` };
+                    });
+                })
+            };
+
+            try {
+                const result = await mammoth.convertToHtml({arrayBuffer: e.target.result}, options);
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = result.value;
+                
+                const paragraphs = tempDiv.querySelectorAll('p');
+                paragraphs.forEach(p => {
+                    if (p.innerText.trim().length > 2 || p.querySelector('img')) {
+                        const imgSrc = p.querySelector('img') ? p.querySelector('img').src : "";
+                        tambahSoalManual(p.innerText.trim(), imgSrc);
+                    }
+                });
+                document.getElementById('action-buttons').style.display = 'flex';
+            } catch (err) { alert("Gagal memproses file Word."); }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function tambahSoalManual(isi = "", imgSrc = "") {
+        const container = document.getElementById('list-soal');
+        const id = Date.now() + Math.random();
+        const div = document.createElement('div');
+        div.className = 'input-group';
+        div.id = `group-${id}`;
+        
+        div.innerHTML = `
+            <span class="remove-soal" onclick="document.getElementById('group-${id}').remove()">Hapus</span>
+            <label style="font-weight:bold; margin-bottom:10px; display:block;">Isi Soal:</label>
+            <textarea class="soal-text" placeholder="Tuliskan teks soal di sini...">${isi}</textarea>
+            
+            <div style="margin-top: 10px;">
+                <label style="font-size: 0.8rem; color: #666;">🖼️ Gambar (Otomatis/Manual):</label>
+                <input type="file" accept="image/*" onchange="handleManualImage(this, '${id}')" style="font-size: 0.7rem; display: block; margin: 5px 0;">
+                <img id="view-${id}" class="img-preview" src="${imgSrc}" style="${imgSrc ? 'display:block' : ''}">
+                <input type="hidden" class="soal-img-val" value="${imgSrc}">
+            </div>
+        `;
+        container.appendChild(div);
+        document.getElementById('action-buttons').style.display = 'flex';
+    }
+
+    function handleManualImage(input, id) {
+        if (input.files && input.files[0]) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                document.getElementById(`view-${id}`).src = e.target.result;
+                document.getElementById(`view-${id}`).style.display = 'block';
+                document.getElementById(`group-${id}`).querySelector('.soal-img-val').value = e.target.result;
+            };
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    function generateFile() {
+        const groups = document.querySelectorAll('.input-group');
+        if (groups.length === 0) return alert("Belum ada soal!");
+
+        let content = "const daftarSoal = [\n";
+        groups.forEach((group, index) => {
+            const text = group.querySelector('.soal-text').value.replace(/`/g, "'");
+            const image = group.querySelector('.soal-img-val').value;
+            content += `    { id: ${index + 1}, text: \`${text}\`, image: "${image}" }${index === groups.length - 1 ? "" : ","}\n`;
+        });
+        content += "];";
+
+        const blob = new Blob([content], { type: 'text/javascript' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'soal.js';
+        a.click();
+    }
+
+    function clearAll() { if(confirm("Hapus semua soal?")) document.getElementById('list-soal').innerHTML = ""; }
+</script>
+
+</body>
+</html>
